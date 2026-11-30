@@ -9,19 +9,28 @@ from app.business import (
     agency_referral_to_care_plan,
     assign_device_to_elder,
     assign_volunteer,
+    cancel_meal_relief,
     check_care_level_escalation,
     community_manager_dashboard,
     determine_care_level,
     emergency_rescue_with_notify,
     evaluate_rehab_progress,
+    find_meal_relief_candidates,
     health_manager_dashboard,
     link_health_file_to_elder,
+    lookup_relief_archive,
     nurse_dashboard,
     plan_meal_from_care,
     rate_clean_service,
     rate_meal_service,
+    reassign_meal_relief_rider,
+    reassign_open_meal_relief,
     record_fund_with_eval,
+    record_meal_original_receipt,
+    record_meal_relief_delivery,
     record_mental_care_with_health,
+    release_relief_occupancy,
+    request_care_plan_home_verification,
     return_device,
     schedule_cleaning_from_care,
     schedule_health_check_from_file,
@@ -29,8 +38,10 @@ from app.business import (
     schedule_medicine_from_health,
     schedule_rehab_from_care,
     update_health_from_check,
+    verify_care_plan_meal_delivery,
     verify_medication_adherence,
     visit_feedback_to_health,
+    claim_meal_relief,
 )
 
 router = APIRouter(prefix="/api/business", tags=["跨模块业务"])
@@ -95,6 +106,112 @@ def api_plan_meal(
 ) -> dict[str, Any]:
     """从照护计划创建助餐配送单。"""
     return plan_meal_from_care(care_plan_id, meal_type, delivery_addr, delivery_time, elder_id)
+
+
+# ----------------------------------------------------------------------------
+# 助餐配送接替工作台
+# ----------------------------------------------------------------------------
+
+@router.get("/meal-relief/candidates")
+def api_relief_candidates(
+    area: str = Query(description="片区，只返回愿意承接该片区的结果"),
+    deadline: str | None = Query(default=None, description="交付期限上限"),
+    rider_id: int | None = Query(default=None, description="查询配送员ID，用于校验承接片区"),
+) -> dict[str, Any]:
+    """按片区和交付期限查可接替配送单（其他片区不出现）。"""
+    return find_meal_relief_candidates(area, deadline, rider_id)
+
+
+@router.post("/meal-relief/{meal_id}/claim")
+def api_claim_relief(
+    meal_id: int,
+    rider_id: int = Query(description="领取接替清单的配送员ID"),
+) -> dict[str, Any]:
+    """配送员领取某户接替清单（取餐资格）。"""
+    return claim_meal_relief(meal_id, rider_id)
+
+
+@router.post("/meal-relief/{meal_id}/cancel")
+def api_cancel_relief(
+    meal_id: int,
+    operator: str = Query(default="社区管家", description="操作管家"),
+) -> dict[str, Any]:
+    """管家取消某户接替并释放原占用。"""
+    return cancel_meal_relief(meal_id, operator)
+
+
+@router.post("/meal-relief/relief/{relief_id}/release-occupancy")
+def api_release_occupancy(
+    relief_id: int,
+    operator: str = Query(default="值班管家", description="值班人"),
+) -> dict[str, Any]:
+    """值班人解除清单对配送员的原占用。"""
+    return release_relief_occupancy(relief_id, operator)
+
+
+@router.post("/meal-deliver/{meal_id}/original-receipt")
+def api_original_receipt(
+    meal_id: int,
+    receipt: str = Query(description="原司机送达回执"),
+    delivered_at: str | None = Query(default=None, description="实际送达时间"),
+) -> dict[str, Any]:
+    """补录原司机送达回执；已领用未出发时自动释放接替占用。"""
+    return record_meal_original_receipt(meal_id, receipt, delivered_at)
+
+
+@router.post("/meal-relief/{meal_id}/relief-delivery")
+def api_relief_delivery(
+    meal_id: int,
+    rider_id: int = Query(description="接替配送员ID"),
+    receipt: str = Query(description="接替送达回执"),
+    delivered_at: str | None = Query(default=None, description="实际送达时间"),
+) -> dict[str, Any]:
+    """接替配送员登记实际送达回执。"""
+    return record_meal_relief_delivery(meal_id, rider_id, receipt, delivered_at)
+
+
+@router.post("/meal-relief/reassign")
+def api_reassign_rider(
+    from_meal_id: int = Query(description="甲户配送单ID"),
+    rider_id: int = Query(description="接替配送员ID"),
+    to_meal_id: int = Query(description="乙户配送单ID"),
+) -> dict[str, Any]:
+    """接替工作台：尝试把同一配送员从甲户改排给乙户。"""
+    return reassign_meal_relief_rider(from_meal_id, rider_id, to_meal_id)
+
+
+@router.post("/meal-relief/reassign-open")
+def api_reassign_open_rider(
+    rider_id: int = Query(description="接替配送员ID"),
+    to_meal_id: int = Query(description="目标配送单ID（乙户）"),
+) -> dict[str, Any]:
+    """接替工作台：自动定位配送员当前在途领取并改排到目标户。"""
+    return reassign_open_meal_relief(rider_id, to_meal_id)
+
+
+@router.get("/meal-relief/archive")
+def api_relief_archive(
+    period: str = Query(description="原配送时段"),
+    area: str | None = Query(default=None, description="片区（可选）"),
+) -> dict[str, Any]:
+    """旧清单归档：凭原时段查原配送员及实际送达回执。"""
+    return lookup_relief_archive(period, area)
+
+
+@router.get("/care-plan/{care_plan_id}/meal-verification")
+def api_care_plan_meal_verification(care_plan_id: int) -> dict[str, Any]:
+    """照护计划依据关联接替清单的实际送达结果判断是否需要上门确认。"""
+    return verify_care_plan_meal_delivery(care_plan_id)
+
+
+@router.post("/care-plan/{care_plan_id}/home-verification")
+def api_request_home_verification(
+    care_plan_id: int,
+    visitor: str = Query(description="上门核实人"),
+    reason: str = Query(default="接替配送送达结果待核实", description="核实原因"),
+) -> dict[str, Any]:
+    """照护计划发起上门核实申请。"""
+    return request_care_plan_home_verification(care_plan_id, visitor, reason)
 
 
 # ============================================================================

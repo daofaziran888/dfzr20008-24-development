@@ -231,6 +231,81 @@ def plan_meal_from_care(care_plan_id: int, meal_type: str,
 
 
 # ============================================================================
+# 链 3 扩展：助餐配送接替（可接替筛选、领取/释放、回执、照护计划核实）
+# ============================================================================
+
+def find_meal_relief_candidates(area: str, deadline: str | None = None,
+                                rider_id: int | None = None) -> dict[str, Any]:
+    """按片区和交付期限查可接替配送单。"""
+    from app.services.meal_relief import find_relief_candidates
+    return find_relief_candidates(area, deadline, rider_id)
+
+
+def claim_meal_relief(meal_id: int, rider_id: int) -> dict[str, Any]:
+    """配送员领取某户的接替清单（取餐资格）。"""
+    from app.services.meal_relief import claim_relief
+    return claim_relief(meal_id, rider_id)
+
+
+def cancel_meal_relief(meal_id: int, operator: str = "社区管家") -> dict[str, Any]:
+    """管家取消某户接替，释放已领用配送员的占用。"""
+    from app.services.meal_relief import cancel_relief
+    return cancel_relief(meal_id, operator)
+
+
+def release_relief_occupancy(relief_id: int, operator: str = "值班管家") -> dict[str, Any]:
+    """值班人入口：解除清单对配送员的原占用。"""
+    from app.services.meal_relief import release_occupancy
+    return release_occupancy(relief_id, operator)
+
+
+def record_meal_original_receipt(meal_id: int, receipt: str,
+                                 delivered_at: str | None = None) -> dict[str, Any]:
+    """补录原司机送达回执，已领用未出发时自动释放接替占用。"""
+    from app.services.meal_relief import record_original_receipt
+    return record_original_receipt(meal_id, receipt, delivered_at)
+
+
+def record_meal_relief_delivery(meal_id: int, rider_id: int, receipt: str,
+                                delivered_at: str | None = None) -> dict[str, Any]:
+    """接替配送员登记实际送达回执。"""
+    from app.services.meal_relief import record_relief_delivery
+    return record_relief_delivery(meal_id, rider_id, receipt, delivered_at)
+
+
+def reassign_meal_relief_rider(from_meal_id: int, rider_id: int,
+                               to_meal_id: int) -> dict[str, Any]:
+    """接替工作台：尝试把同一配送员从甲户改排给乙户。"""
+    from app.services.meal_relief import reassign_rider_to_meal
+    return reassign_rider_to_meal(from_meal_id, rider_id, to_meal_id)
+
+
+def reassign_open_meal_relief(rider_id: int, to_meal_id: int) -> dict[str, Any]:
+    """接替工作台：把配送员当前在途领取自动改排到目标户。"""
+    from app.services.meal_relief import reassign_open_claim_to_meal
+    return reassign_open_claim_to_meal(rider_id, to_meal_id)
+
+
+def lookup_relief_archive(period: str, area: str | None = None) -> dict[str, Any]:
+    """凭原配送时段查旧接替清单（原配送员与实际送达回执）。"""
+    from app.services.meal_relief import archive_lookup
+    return archive_lookup(period, area)
+
+
+def verify_care_plan_meal_delivery(care_plan_id: int) -> dict[str, Any]:
+    """照护计划依据关联接替清单的实际送达结果判断是否需要上门确认。"""
+    from app.services.meal_relief import care_plan_verification
+    return care_plan_verification(care_plan_id)
+
+
+def request_care_plan_home_verification(care_plan_id: int, visitor: str,
+                                        reason: str) -> dict[str, Any]:
+    """照护计划发起上门核实申请。"""
+    from app.services.meal_relief import request_home_verification
+    return request_home_verification(care_plan_id, visitor, reason)
+
+
+# ============================================================================
 # 链 4：健康档案 → 用药提醒 → 上门探访
 # ============================================================================
 
